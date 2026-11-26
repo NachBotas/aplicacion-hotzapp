@@ -62,6 +62,13 @@ textarea { resize: vertical; min-height: 80px; }
 .rcard .acts { display: none; gap: 2px; }
 .rcard:hover .acts { display: flex; }
 .rcard.busy { opacity: .5; }
+.rcard .grip { color: var(--muted); cursor: grab; touch-action: none; display: grid; place-items: center; margin: 0 -6px 0 -4px; padding: 6px 2px; opacity: .6; }
+.rcard:hover .grip { opacity: 1; }
+.rcard .grip:active { cursor: grabbing; }
+.rcard.dragging { opacity: .4; }
+.rcard.drop-before { box-shadow: 0 -3px 0 0 var(--blue); }
+.rcard.drop-after { box-shadow: 0 3px 0 0 var(--blue); }
+.flip { display: inline-flex; transform: rotate(180deg); }
 .lchip { display: inline-flex; align-items: center; gap: 4px; border-radius: 10px; padding: 0 8px; font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; }
 .item { background: var(--bg2); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
 .item .t { font-weight: 600; }

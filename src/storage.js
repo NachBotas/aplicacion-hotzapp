@@ -136,6 +136,83 @@
   // Deja el data URL como "data:tipo/sub;base64,..." (sin parámetros como
   // "; codecs=opus"): WhatsApp/WA-JS rechaza los que tienen espacios o parámetros
   // con el error "invalid_data_url".
+  // ---- Ordenar listas ----
+  // Mueve el elemento `id` antes (o después, con after=true) de `targetId`.
+  HZ.moveItem = (list, id, targetId, after, patch) => {
+    const moved = list.find((x) => x.id === id);
+    if (!moved || id === targetId) return list;
+    const out = list.filter((x) => x.id !== id);
+    const i = out.findIndex((x) => x.id === targetId);
+    if (i < 0) return list;
+    out.splice(after ? i + 1 : i, 0, patch ? { ...moved, ...patch } : moved);
+    return out;
+  };
+  // Arrastrar con el mouse desde la manija [data-grip] de cada tarjeta [data-drag].
+  // Usa eventos de puntero (no el arrastre nativo), así la página no lo interfiere.
+  HZ.sortable = (scroller, { active = () => true, onDrop }) => {
+    let d = null;
+    let blockClick = 0;
+    const clear = () => scroller.querySelectorAll('.drop-before,.drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+    const targetAt = (y) => {
+      const cards = [...scroller.querySelectorAll('[data-drag]')].filter((c) => c !== d.card && c.offsetParent !== null);
+      for (const c of cards) {
+        const r = c.getBoundingClientRect();
+        if (y < r.top + r.height / 2) return { el: c, after: false };
+      }
+      return cards.length ? { el: cards[cards.length - 1], after: true } : null;
+    };
+    let scrollTimer = null;
+    const autoScroll = (y) => {
+      clearInterval(scrollTimer);
+      const r = scroller.getBoundingClientRect();
+      const v = y < r.top + 36 ? -10 : y > r.bottom - 36 ? 10 : 0;
+      if (v) scrollTimer = setInterval(() => { scroller.scrollTop += v; }, 16);
+    };
+    const end = (ok) => {
+      if (!d) return;
+      clearInterval(scrollTimer);
+      const { id, target, moved, card } = d;
+      d = null;
+      card.classList.remove('dragging');
+      clear();
+      if (moved) blockClick = Date.now();
+      if (ok && moved && target && target.el.dataset.drag !== id) onDrop(id, target.el.dataset.drag, target.after, target.el);
+    };
+    scroller.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !active()) return;
+      const g = e.target.closest('[data-grip]');
+      const card = g && g.closest('[data-drag]');
+      if (!card) return;
+      e.preventDefault();
+      d = { id: card.dataset.drag, card, sy: e.clientY, moved: false, target: null };
+      try { g.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    scroller.addEventListener('pointermove', (e) => {
+      if (!d) return;
+      if (!d.moved && Math.abs(e.clientY - d.sy) < 4) return;
+      d.moved = true;
+      d.card.classList.add('dragging');
+      clear();
+      d.target = targetAt(e.clientY);
+      if (d.target) d.target.el.classList.add(d.target.after ? 'drop-after' : 'drop-before');
+      autoScroll(e.clientY);
+    });
+    scroller.addEventListener('pointerup', () => end(true));
+    scroller.addEventListener('pointercancel', () => end(false));
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && d) end(false); }, true);
+    // Que soltar la tarjeta (o tocar la manija) no la envíe.
+    scroller.addEventListener('click', (e) => {
+      if (Date.now() - blockClick < 400 || e.target.closest('[data-grip]')) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  };
+  // Flechas ▲▼: mueve una posición entre las tarjetas visibles del mismo grupo.
+  HZ.neighbor = (card, dir) => {
+    const sibs = [...card.parentElement.children].filter((c) => c.dataset && c.dataset.drag);
+    const i = sibs.indexOf(card);
+    const n = sibs[i + dir];
+    return n ? n.dataset.drag : null;
+  };
+
   HZ.cleanDataUrl = (dataUrl, mime) => {
     const s = String(dataUrl || '');
     const i = s.indexOf(';base64,');

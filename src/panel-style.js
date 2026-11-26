@@ -97,7 +97,12 @@ select option { background: var(--bg2); }
 .cat.closed .cat-b { display: none; }
 .rcard { position: relative; display: flex; gap: 10px; background: var(--bg2); border: 1px solid transparent; border-radius: 10px; padding: 10px 10px 10px 4px; margin-bottom: 8px; cursor: pointer; }
 .rcard:hover { border-color: var(--line2); background: #232525; }
-.rcard.drag-over { border-color: var(--blue); }
+.rcard.dragging { opacity: .45; }
+.rcard.drop-before { box-shadow: 0 -3px 0 0 var(--blue); }
+.rcard.drop-after { box-shadow: 0 3px 0 0 var(--blue); }
+.rcard .grip { touch-action: none; padding: 4px 2px; }
+.rcard .grip:active { cursor: grabbing; }
+.flip { display: inline-flex; transform: rotate(180deg); }
 .rcard .grip { color: var(--muted2); cursor: grab; align-self: center; }
 .ticon { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; flex: none; }
 .rcard .main { flex: 1; min-width: 0; }

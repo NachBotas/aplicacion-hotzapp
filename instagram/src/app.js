@@ -190,7 +190,7 @@
 
   function renderBar() {
     if (!S()) return;
-    const list = [...S().replies].sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+    const list = S().replies; // en el orden que elegiste en el panel
     const nw = S().settings.showWaiting ? IZ.track.waiting().length : 0;
     bar.innerHTML = `<button class="circle" data-b="panel" title="Abrir Instazaa" style="position:relative">${I('bolt', 15)}${nw ? `<span class="cnt y" style="position:absolute;top:-6px;right:-8px">${nw}</span>` : ''}</button>
       <div class="chiprow">${list.length ? list.map((r) => `<button class="chip ${busy.has(r.id) ? 'busy' : ''}" data-chip="${r.id}" title="${esc(preview(r)).slice(0, 160)}"><span style="color:${IZ.TYPES[r.type].color}">${I(IZ.TYPES[r.type].icon, 15)}</span>${esc(r.name)}</button>`).join('')
@@ -437,17 +437,20 @@
   const V = {};
   V.replies = () => {
     const nq = ig.norm(q);
-    const list = S().replies.filter((r) => !nq || ig.norm(r.name + ' ' + (r.shortcut || '') + ' ' + preview(r)).includes(nq))
-      .sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+    const list = S().replies.filter((r) => !nq || ig.norm(r.name + ' ' + (r.shortcut || '') + ' ' + preview(r)).includes(nq));
     return `<div class="row" style="margin-bottom:8px"><input data-q placeholder="Buscar" value="${esc(q)}"><button class="btn" data-x="new">Nueva</button></div>
-      <p class="hint">Tocá una respuesta para enviarla al chat abierto. En la caja de mensaje escribí <span class="kbd">;</span> para buscarlas.</p>
-      ${list.map((r) => `<div class="rcard ${busy.has(r.id) ? 'busy' : ''}" data-send="${r.id}">${typeIcon(r.type)}
+      <p class="hint">Tocá una respuesta para enviarla al chat abierto. Arrastrá <b>⋮⋮</b> (o usá ▲▼) para cambiar el orden. En la caja de mensaje escribí <span class="kbd">;</span> para buscarlas.</p>
+      <div class="rlist">${list.map((r) => `<div class="rcard ${busy.has(r.id) ? 'busy' : ''}" data-send="${r.id}" data-drag="${r.id}"><span class="grip" data-grip title="Arrastrá para cambiar el orden">${I('grip', 16)}</span>${typeIcon(r.type)}
         <div class="grow"><div class="nm">${esc(r.name)} ${r.shortcut ? `<span class="kbd">;${esc(r.shortcut)}</span>` : ''}</div>
           <div class="pv">${esc(preview(r))}</div>
           ${r.afterLabel && labelById(r.afterLabel) ? `<div style="margin-top:3px">${labelChip(labelById(r.afterLabel))}</div>` : ''}</div>
-        <div class="acts"><button class="ib" data-fav="${r.id}" title="Favorito" style="color:${r.favorite ? '#ffc83d' : 'inherit'}">${r.favorite ? IZ.iconFilled('star', 16) : I('star', 16)}</button><button class="ib" data-edit="${r.id}" title="Editar">${I('edit', 16)}</button><button class="ib" data-del="${r.id}" title="Eliminar">${I('trash', 16)}</button></div>
-      </div>`).join('') || `<div class="empty">${S().replies.length ? 'Sin resultados.' : 'Todavía no tenés respuestas.<br>Tocá <b>Nueva</b> para crear la primera.'}</div>`}`;
+        <div class="acts"><button class="ib" data-up="${r.id}" title="Subir"><span class="flip">${I('chevronDown', 16)}</span></button><button class="ib" data-down="${r.id}" title="Bajar">${I('chevronDown', 16)}</button><button class="ib" data-fav="${r.id}" title="Favorito" style="color:${r.favorite ? '#ffc83d' : 'inherit'}">${r.favorite ? IZ.iconFilled('star', 16) : I('star', 16)}</button><button class="ib" data-edit="${r.id}" title="Editar">${I('edit', 16)}</button><button class="ib" data-del="${r.id}" title="Eliminar">${I('trash', 16)}</button></div>
+      </div>`).join('')}</div>${list.length ? '' : `<div class="empty">${S().replies.length ? 'Sin resultados.' : 'Todavía no tenés respuestas.<br>Tocá <b>Nueva</b> para crear la primera.'}</div>`}`;
   };
+  IZ.sortable(body, {
+    active: () => app.tab === 'replies',
+    onDrop: (id, to, after) => app.save({ replies: IZ.moveItem(S().replies, id, to, after) })
+  });
 
   V.chats = () => {
     const s = S().settings;
@@ -530,10 +533,16 @@
   app.render = render;
 
   root.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-tab],[data-x],[data-send],[data-edit],[data-del],[data-fav],[data-open],[data-done],[data-nc],[data-unc],[data-range],[data-sw],[data-ld]');
+    const t = e.target.closest('[data-up],[data-down],[data-tab],[data-x],[data-send],[data-edit],[data-del],[data-fav],[data-open],[data-done],[data-nc],[data-unc],[data-range],[data-sw],[data-ld]');
     if (!t) return;
     const d = t.dataset;
     if (d.tab) { app.tab = d.tab; return render(); }
+    if (d.up || d.down) {
+      e.stopPropagation();
+      const n = IZ.neighbor(t.closest('[data-drag]'), d.up ? -1 : 1);
+      if (!n) return toast(d.up ? 'Ya está primera' : 'Ya está última');
+      return app.save({ replies: IZ.moveItem(S().replies, d.up || d.down, n, !!d.down) });
+    }
     if (d.edit) { e.stopPropagation(); return editor(S().replies.find((r) => r.id === d.edit)); }
     if (d.del) {
       e.stopPropagation();

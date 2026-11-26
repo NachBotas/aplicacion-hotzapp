@@ -63,8 +63,8 @@
         const meta = r.type === 'sequence'
           ? `${HZ.seqCount(r)} mensajes · unos ${app.seqDuration(r)} s · usado ${r.uses || 0}×`
           : `usado ${r.uses || 0}×`;
-        return `<div class="rcard ${app.busyIds.has(r.id) ? 'busy' : ''}" data-send="${r.id}" draggable="true" data-drag="${r.id}" title="Clic para enviar al chat abierto">
-          <span class="grip">${I('grip', 14)}</span>
+        return `<div class="rcard ${app.busyIds.has(r.id) ? 'busy' : ''}" data-send="${r.id}" data-drag="${r.id}" title="Clic para enviar al chat abierto">
+          <span class="grip" data-grip title="Arrastrá para cambiar el orden">${I('grip', 14)}</span>
           ${app.typeIcon(r.type, 16)}
           <div class="main">
             <div class="nm">${esc(r.name)}${r.shortcut ? ` <span class="kbd">;${esc(r.shortcut)}</span>` : ''}</div>
@@ -74,7 +74,7 @@
               <span class="used">${meta}</span>
             </div>
           </div>
-          <div class="acts"><button class="ib" data-edit="${r.id}" title="Editar">${I('edit', 15)}</button><button class="ib" data-del="${r.id}" title="Eliminar">${I('trash', 15)}</button></div>
+          <div class="acts"><button class="ib" data-up="${r.id}" title="Subir"><span class="flip">${I('chevronDown', 15)}</span></button><button class="ib" data-down="${r.id}" title="Bajar">${I('chevronDown', 15)}</button><button class="ib" data-edit="${r.id}" title="Editar">${I('edit', 15)}</button><button class="ib" data-del="${r.id}" title="Eliminar">${I('trash', 15)}</button></div>
           <button class="ib star ${r.favorite ? 'on' : ''}" data-fav="${r.id}" title="Favorito">${r.favorite ? HZ.iconFilled('star', 16) : I('star', 16)}</button>
         </div>`;
       };
@@ -87,7 +87,7 @@
         <p class="hint">En el chat, empieza con <span class="kbd">;</span> y ves esta lista.</p>
         ${names.length ? names.map((n) => {
           const closed = st.collapsed[n || '__none'];
-          const items = groups[n].sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+          const items = groups[n]; // en el orden que elegiste (arrastrando o con ▲▼)
           return `<div class="cat ${closed ? 'closed' : ''}">
             <div class="cat-h" data-toggle="${esc(n || '__none')}"><span class="dot"></span>${n ? esc(n) : 'Sin categoría'} (${items.length})<span class="chev">${I('chevronDown', 14)}</span></div>
             <div class="cat-b">${items.map(card).join('')}</div></div>`;
@@ -115,9 +115,16 @@
   });
   body.addEventListener('click', async (e) => {
     if (app.view !== 'replies') return;
-    const t = e.target.closest('[data-new],[data-edit],[data-del],[data-fav],[data-cat],[data-toggle],[data-send],[data-pfilter]');
+    const t = e.target.closest('[data-up],[data-down],[data-new],[data-edit],[data-del],[data-fav],[data-cat],[data-toggle],[data-send],[data-pfilter]');
     if (!t) return;
     const st = S();
+    if (t.dataset.up || t.dataset.down) {
+      const id = t.dataset.up || t.dataset.down;
+      const card = t.closest('[data-drag]');
+      const n = HZ.neighbor(card, t.dataset.up ? -1 : 1);
+      if (!n) return app.status(t.dataset.up ? 'Ya está primera' : 'Ya está última');
+      return app.save({ replies: HZ.moveItem(st.replies, id, n, !!t.dataset.down) });
+    }
     if (t.dataset.new !== undefined) return HZ.editor.pick();
     if (t.dataset.pfilter !== undefined) return typeFilterPop(t);
     if (t.dataset.edit) return HZ.editor.open(null, st.replies.find((r) => r.id === t.dataset.edit));
@@ -160,37 +167,15 @@
     };
   }
 
-  // Arrastrar para reordenar (y cambiar de categoría)
-  let dragId = null;
-  body.addEventListener('dragstart', (e) => {
-    const c = e.target.closest && e.target.closest('[data-drag]');
-    if (!c) return;
-    dragId = c.dataset.drag;
-    e.dataTransfer.effectAllowed = 'move';
+  // Arrastrar para reordenar (y cambiar de categoría si la soltás en otra)
+  HZ.sortable(body, {
+    active: () => app.view === 'replies',
+    onDrop: (id, to, after) => {
+      const list = S().replies;
+      const target = list.find((r) => r.id === to);
+      return app.save({ replies: HZ.moveItem(list, id, to, after, { category: (target && target.category) || '' }) });
+    }
   });
-  body.addEventListener('dragover', (e) => {
-    const c = e.target.closest && e.target.closest('[data-drag]');
-    if (!c || !dragId) return;
-    e.preventDefault();
-    body.querySelectorAll('.drag-over').forEach((x) => x.classList.remove('drag-over'));
-    c.classList.add('drag-over');
-  });
-  body.addEventListener('drop', async (e) => {
-    const c = e.target.closest && e.target.closest('[data-drag]');
-    if (!c || !dragId) return;
-    e.preventDefault();
-    const to = c.dataset.drag;
-    if (to === dragId) return;
-    const list = [...S().replies];
-    const from = list.findIndex((r) => r.id === dragId);
-    const [moved] = list.splice(from, 1);
-    const target = list.find((r) => r.id === to);
-    moved.category = target.category || '';
-    list.splice(list.findIndex((r) => r.id === to), 0, moved);
-    dragId = null;
-    await app.save({ replies: list });
-  });
-  body.addEventListener('dragend', () => { dragId = null; body.querySelectorAll('.drag-over').forEach((x) => x.classList.remove('drag-over')); });
 
   // =============== PENDIENTES ===============
   V.tasks = {

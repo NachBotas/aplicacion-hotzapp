@@ -5,6 +5,7 @@ Extensión de Chrome para los mensajes directos de Instagram en la compu (instag
 ## Qué hace
 
 - **Respuestas rápidas**: texto (con variables como {primer_nombre} y {saludo}), **audios que llegan como mensaje de voz**, imágenes y secuencias con temporizadores.
+- **Orden a tu gusto**: en el panel arrastrá la manija ⋮⋮ de cada respuesta (o usá ▲▼). La barra y el atajo `;` usan ese mismo orden.
 - **Barra de respuestas** debajo de “Envía un mensaje…” y atajo **`;`** en la caja de mensaje.
 - **Mensajes de voz**: el audio guardado se graba en el chat abierto como si lo grabaras vos. Tarda lo que dura el audio; mientras tanto aparece una píldora con cuenta regresiva y una ✕ para cancelar.
 - **Etiquetas propias** (con nombre y color): botón **Etiquetas** arriba del chat, y en cada respuesta podés elegir qué etiqueta ponerle al chat después de enviarla.

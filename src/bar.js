@@ -23,8 +23,7 @@
   function visibleReplies() {
     const s = S().settings;
     return S().replies
-      .filter((r) => (!s.onlyFavorites || r.favorite) && (!s.typeFilter.length || s.typeFilter.includes(r.type)))
-      .sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+      .filter((r) => (!s.onlyFavorites || r.favorite) && (!s.typeFilter.length || s.typeFilter.includes(r.type)));
   }
 
   function renderBar() {
@@ -242,7 +241,6 @@
     const q = wa.norm(m[1]);
     popItems = S().replies
       .filter((r) => !q || wa.norm(r.shortcut || '').startsWith(q) || wa.norm(r.name).includes(q))
-      .sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0))
       .slice(0, 10);
     if (!popItems.length) return hidePop();
     popIndex = Math.min(popIndex, popItems.length - 1);
