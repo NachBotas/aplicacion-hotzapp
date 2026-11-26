@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Instazaa – Respuestas rápidas y seguimiento para Instagram DM",
+  "short_name": "Instazaa",
+  "version": "1.0.0",
+  "description": "Respuestas rápidas, mensajes de voz, etiquetas, seguimiento y estadísticas para los DMs de Instagram en la compu.",
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "Instazaa", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png" } },
+  "permissions": ["storage", "unlimitedStorage"],
+  "host_permissions": ["https://www.instagram.com/*"],
+  "background": { "service_worker": "src/background.js" },
+  "content_scripts": [
+    { "matches": ["https://www.instagram.com/*"], "js": ["src/inject.js"], "world": "MAIN", "run_at": "document_start" },
+    { "matches": ["https://www.instagram.com/*"], "js": ["src/store.js", "src/icons.js", "src/ig.js", "src/style.js", "src/track.js", "src/app.js"], "run_at": "document_idle" }
+  ]
+}

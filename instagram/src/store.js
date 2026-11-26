@@ -1,0 +1,103 @@
+// Datos de Instazaa: todo en chrome.storage.local (en la compu del usuario).
+// Los audios e imágenes van aparte en "media:<id>".
+(function () {
+  const IZ = (globalThis.IZ = globalThis.IZ || {});
+
+  IZ.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  IZ.TYPES = {
+    text: { label: 'Texto', color: '#0095f6', icon: 'text' },
+    audio: { label: 'Audio', color: '#c13584', icon: 'mic' },
+    image: { label: 'Imagen', color: '#f77737', icon: 'image' },
+    sequence: { label: 'Secuencia', color: '#833ab4', icon: 'layers' }
+  };
+
+  IZ.DEFAULTS = {
+    // { id, type, name, shortcut, favorite, uses, text, caption, mediaId, items:[{type:'reply',replyId}|{type:'wait',secs}], afterLabel }
+    replies: [],
+    labels: [
+      { id: 'lead', name: 'Lead', color: '#0095f6' },
+      { id: 'interesado', name: 'Interesado', color: '#f77737' },
+      { id: 'cliente', name: 'Cliente', color: '#2ecc71' }
+    ],
+    // { [nombreDelChat]: { labels: [ids], notClient: bool, doneAt: ms } }
+    contacts: {},
+    settings: {
+      myName: '',
+      showBar: true,
+      showWaiting: true, // cartel amarillo en los chats que esperan tu respuesta
+      showFollow: true, // cartel de seguimiento (no te contestan)
+      showLabels: true, // etiquetas al lado del nombre
+      followMinutes: 60,
+      directSend: true,
+      tutorialSeen: false
+    }
+  };
+  const KEYS = Object.keys(IZ.DEFAULTS);
+
+  IZ.getAll = async () => {
+    const d = await chrome.storage.local.get(KEYS);
+    const out = {};
+    for (const k of KEYS) {
+      out[k] = d[k] === undefined ? structuredClone(IZ.DEFAULTS[k]) : d[k];
+      if (k === 'settings') out[k] = { ...IZ.DEFAULTS.settings, ...out[k] };
+    }
+    return out;
+  };
+  IZ.set = (o) => chrome.storage.local.set(o);
+  IZ.onChange = (cb) =>
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === 'local' && Object.keys(ch).some((k) => KEYS.includes(k))) cb(ch);
+    });
+
+  IZ.getMedia = async (id) => (id ? (await chrome.storage.local.get('media:' + id))['media:' + id] || null : null);
+  IZ.saveMedia = async (m) => {
+    const x = { ...m, id: m.id || IZ.uid() };
+    await chrome.storage.local.set({ ['media:' + x.id]: x });
+    return x;
+  };
+  IZ.deleteMedia = (id) => chrome.storage.local.remove('media:' + id);
+  IZ.fileToDataUrl = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+  IZ.dataUrlToFile = async (u, name, mime) => { const b = await (await fetch(u)).blob(); return new File([b], name || 'archivo', { type: (mime || b.type || '').split(';')[0] }); };
+
+  // Variables: {primer_nombre} {nombre_completo} {saludo} {mi_nombre} {usuario} {fecha} {hora}
+  IZ.VARS = [
+    ['{primer_nombre}', 'Primer nombre'],
+    ['{nombre_completo}', 'Nombre completo'],
+    ['{saludo}', 'Saludo'],
+    ['{mi_nombre}', 'Tu nombre'],
+    ['{usuario}', '@usuario'],
+    ['{fecha}', 'Fecha'],
+    ['{hora}', 'Hora']
+  ];
+  IZ.fill = (t, ctx = {}) => {
+    const full = String(ctx.name || '').replace(/[^\p{L}\p{N}\s.'-]/gu, '').trim();
+    const h = new Date().getHours();
+    const map = {
+      primer_nombre: full.split(/\s+/)[0] || '',
+      nombre: full.split(/\s+/)[0] || '',
+      nombre_completo: full,
+      saludo: h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches',
+      mi_nombre: ctx.myName || '',
+      usuario: ctx.username ? '@' + ctx.username : '',
+      fecha: new Date().toLocaleDateString('es-AR'),
+      hora: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+    };
+    return String(t || '')
+      .replace(/\{(\w+)\}/g, (m, k) => (k.toLowerCase() in map ? map[k.toLowerCase()] : m))
+      .replace(/[ \t]+([,.!?])/g, '$1')
+      .replace(/[ \t]{2,}/g, ' ');
+  };
+
+  IZ.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+  IZ.fmtDur = (ms) => {
+    if (ms == null) return '—';
+    const m = Math.round(ms / 60000);
+    if (m < 1) return 'ahora';
+    if (m < 60) return m + ' min';
+    const h = Math.floor(m / 60);
+    if (h < 24) return h + ' h';
+    return Math.floor(h / 24) + ' d';
+  };
+})();
