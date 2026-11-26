@@ -29,7 +29,7 @@ textarea { resize: vertical; min-height: 80px; }
 .ib:hover { background: var(--bg3); }
 
 /* lanzador y panel */
-.launcher { position: fixed; right: 24px; bottom: 24px; z-index: 2147482990; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--grad); color: #fff; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.45); display: grid; place-items: center; }
+.launcher { position: fixed; right: 24px; bottom: 24px; z-index: 2147482990; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--grad); color: #fff; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.45); display: grid; place-items: center; touch-action: none; cursor: grab; }
 .launcher .cnt { position: absolute; top: -2px; right: -2px; }
 .launcher[hidden] { display: none; }
 .cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }

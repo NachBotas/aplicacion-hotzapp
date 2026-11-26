@@ -37,7 +37,38 @@
   const syncLauncher = () => { launcher.hidden = app.open || barHost.isConnected; };
   app.show = (tab) => { if (tab) app.tab = tab; app.open = true; panel.hidden = false; syncLauncher(); render(); };
   app.close = () => { app.open = false; panel.hidden = true; syncLauncher(); };
-  launcher.onclick = () => app.show();
+  // El botón flotante se puede arrastrar; un toque sin arrastrar abre el panel.
+  launcher.title = 'Instazaa · arrastrame para moverme';
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function placeLauncher() {
+    const p = S() && S().settings.launcherPos;
+    if (!p) return;
+    Object.assign(launcher.style, { left: clamp(p.x * window.innerWidth, 4, window.innerWidth - 56) + 'px', top: clamp(p.y * window.innerHeight, 4, window.innerHeight - 56) + 'px', right: 'auto', bottom: 'auto' });
+  }
+  window.addEventListener('resize', placeLauncher);
+  let drag = null;
+  launcher.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, r: launcher.getBoundingClientRect(), moved: false };
+    launcher.setPointerCapture(e.pointerId);
+  });
+  launcher.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    launcher.style.cursor = 'grabbing';
+    Object.assign(launcher.style, { left: clamp(drag.r.left + dx, 4, window.innerWidth - 56) + 'px', top: clamp(drag.r.top + dy, 4, window.innerHeight - 56) + 'px', right: 'auto', bottom: 'auto' });
+  });
+  launcher.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    launcher.style.cursor = '';
+    if (!moved) return app.show();
+    const r = launcher.getBoundingClientRect();
+    app.saveSettings({ launcherPos: { x: r.left / window.innerWidth, y: r.top / window.innerHeight } });
+  });
+  app.placeLauncher = placeLauncher;
 
   let stTimer;
   app.status = (msg, kind = '') => {
@@ -203,40 +234,58 @@
   });
 
   // pegada debajo de la caja "Envía un mensaje…" (se verifica en pantalla)
-  let strat = 0, bad = 0;
-  const STRATS = [(a) => a.after(barHost), (a) => a.parentElement && a.parentElement.after(barHost), (a) => a.appendChild(barHost)];
-  function floatBar(on) {
-    if (on) {
-      const col = ig.conversationColumn() || document.body;
-      const r = col.getBoundingClientRect ? col.getBoundingClientRect() : { left: 0, width: window.innerWidth };
-      barHost.style.position = 'fixed';
-      barHost.style.left = Math.max(0, r.left) + 'px';
-      barHost.style.width = (r.width || window.innerWidth) + 'px';
-      barHost.style.bottom = '0px';
-      barHost.style.zIndex = '2147482980';
-      if (barHost.parentElement !== document.body) document.body.appendChild(barHost);
-    } else if (barHost.style.position === 'fixed') {
-      barHost.style.position = 'relative'; barHost.style.left = ''; barHost.style.width = '100%'; barHost.style.bottom = ''; barHost.style.zIndex = '5';
-    }
+  // La barra va pegada DEBAJO de la caja "Envía un mensaje…". Se prueban varias
+  // ubicaciones y se verifica en pantalla que se vea; si Instagram no deja lugar,
+  // queda flotando justo arriba de la caja (plan B).
+  let strat = 0, bad = 0, tries = 0, overlay = false;
+  const STRATS = [(a) => a.after(barHost), (a) => a.parentElement && a.parentElement.after(barHost), (a) => a.appendChild(barHost), (a) => a.parentElement && a.parentElement.parentElement && a.parentElement.parentElement.after(barHost)];
+  function resetFloat() { Object.assign(barHost.style, { position: 'relative', left: '', top: '', width: '100%', bottom: '', zIndex: '5' }); }
+  function floatBar(on, area) {
+    if (!on) { if (barHost.style.position === 'fixed') resetFloat(); return; }
+    const ref = area || ig.conversationColumn() || document.body;
+    const r = ref.getBoundingClientRect();
+    barHost.style.position = 'fixed';
+    barHost.style.zIndex = '2147482980';
+    barHost.style.left = Math.max(0, r.left) + 'px';
+    barHost.style.width = Math.max(260, r.width) + 'px';
+    if (area) { const h = barHost.getBoundingClientRect().height || 46; barHost.style.top = Math.max(0, r.top - h - 4) + 'px'; barHost.style.bottom = ''; }
+    else { barHost.style.top = ''; barHost.style.bottom = '0px'; }
+    if (barHost.parentElement !== document.body) document.body.appendChild(barHost);
+  }
+  function visibleOnScreen(ref) {
+    const b = barHost.getBoundingClientRect();
+    if (!b.height || b.bottom > window.innerHeight + 2 || b.top < 0) return false;
+    const hit = document.elementFromPoint(Math.min(window.innerWidth - 2, b.left + 30), b.top + b.height / 2);
+    if (hit && hit.id === 'instazaa-root') return true;
+    return hit === barHost && b.top >= ref.getBoundingClientRect().bottom - 4;
   }
   function mountBar() {
     const box = ig.composeBox();
-    const area = box && ig.composeArea(box);
+    const area = (box && ig.composeArea(box)) || ig.composeAreaByIcons();
     if (!area || !S() || !S().settings.showBar) {
-      // mientras se graba un audio Instagram saca la caja: la barra (con ⏹ cancelar) queda visible
+      // mientras se graba un audio Instagram saca la caja: la barra (con la ✕ para cancelar) queda visible
       if (jobs.size) { if (!barHost.isConnected || barHost.style.position === 'fixed') floatBar(true); return; }
       floatBar(false);
       if (barHost.isConnected) barHost.remove();
+      overlay = false; tries = 0;
       return;
     }
-    if (barHost.style.position === 'fixed') { floatBar(false); barHost.remove(); }
-    const near = barHost.isConnected && (barHost.previousElementSibling === area || area.contains(barHost) || (area.parentElement && barHost.previousElementSibling === area.parentElement));
-    if (!near) { STRATS[strat % STRATS.length](area); renderBar(); bad = 0; return; }
-    const b = barHost.getBoundingClientRect();
-    const ok = b.height > 0 && b.top >= box.getBoundingClientRect().bottom - 4 && b.bottom <= window.innerHeight + 2;
-    if (ok) { bad = 0; return; }
-    if (++bad >= 2) { strat = (strat + 1) % STRATS.length; STRATS[strat](area); renderBar(); bad = 0; }
+    const ref = box || area;
+    if (overlay) { floatBar(true, area); return; }
+    if (barHost.style.position === 'fixed') { resetFloat(); barHost.remove(); }
+    if (!barHost.isConnected || !(barHost.previousElementSibling === area || area.contains(barHost) || barHost.parentElement === area.parentElement || (area.parentElement && barHost.parentElement === area.parentElement.parentElement))) {
+      STRATS[strat % STRATS.length](area); renderBar(); bad = 0; return;
+    }
+    if (visibleOnScreen(ref)) { bad = 0; tries = 0; return; }
+    if (++bad >= 2) {
+      bad = 0;
+      if (++tries >= STRATS.length) { overlay = true; floatBar(true, area); renderBar(); return; }
+      strat = (strat + 1) % STRATS.length;
+      STRATS[strat](area); renderBar();
+    }
   }
+  // si cambia el chat, volver a intentar debajo de la caja
+  app.resetBar = () => { overlay = false; tries = 0; strat = 0; bad = 0; if (barHost.style.position === 'fixed' && !jobs.size) { resetFloat(); barHost.remove(); } };
 
   // ================= atajo ";" =================
   let popItems = [], popIdx = 0;
@@ -681,6 +730,7 @@
   // ================= arranque =================
   async function boot() {
     app.state = await IZ.getAll();
+    placeLauncher();
     await IZ.track.load();
     IZ.onChange(async () => {
       app.state = await IZ.getAll();
@@ -705,7 +755,7 @@
     setInterval(IZ.track.flush, 5000);
     setInterval(() => { if (app.open && (app.tab === 'chats' || app.tab === 'stats')) { const a = root.activeElement; if (!(a && a.matches && a.matches('input'))) render(); } }, 20000);
     let lastChat = null;
-    setInterval(() => { const c = ig.chatInfo(); const n = c && c.name; if (n !== lastChat) { lastChat = n; lopen = false; renderLabelMenu(); renderLabelBtn(); } }, 800);
+    setInterval(() => { const c = ig.chatInfo(); const n = c && c.name; if (n !== lastChat) { lastChat = n; lopen = false; renderLabelMenu(); renderLabelBtn(); app.resetBar(); } }, 800);
     window.addEventListener('beforeunload', () => IZ.track.flush());
   }
   boot();

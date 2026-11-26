@@ -27,17 +27,43 @@
   const threadId = () => (location.pathname.match(/\/direct\/(?:e2ee\/)?t\/([^/]+)/) || [])[1] || null;
 
   // ---------- caja de mensaje ----------
+  // Caja "Envía un mensaje…": cualquier campo editable de la mitad de abajo y a la
+  // derecha de la lista de chats. Si alguno dice "mensaje"/"message", ése gana.
+  const EDIT_SEL = '[contenteditable]:not([contenteditable="false"]),textarea,[role="textbox"]';
+  const MSG_RE = /(mensaje|message)/i;
   function composeBox() {
-    if (!isThread()) return null;
     let best = null;
-    let bottom = -1;
-    for (const el of document.querySelectorAll('[contenteditable="true"],textarea')) {
-      if (!visible(el) || ours(el)) continue;
+    let score = -Infinity;
+    for (const el of document.querySelectorAll(EDIT_SEL)) {
+      if (el.tagName === 'INPUT' || !visible(el) || ours(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.left < window.innerWidth * 0.25) continue; // la búsqueda está a la izquierda
-      if (r.bottom > bottom) { bottom = r.bottom; best = el; }
+      if (r.left < window.innerWidth * 0.2 || r.width < 120 || r.top < window.innerHeight * 0.45) continue;
+      const lab = [el.getAttribute('aria-label'), el.getAttribute('aria-placeholder'), el.getAttribute('placeholder'), el.getAttribute('data-placeholder')].join(' ');
+      const sc = r.bottom + (MSG_RE.test(lab) ? 10000 : 0);
+      if (sc > score) { score = sc; best = el; }
+    }
+    // si agarramos un contenedor con role="textbox", usar el editable de adentro
+    if (best && !best.isContentEditable && best.tagName !== 'TEXTAREA') {
+      const inner = best.querySelector('[contenteditable]:not([contenteditable="false"])');
+      if (inner) best = inner;
     }
     return best;
+  }
+  // Plan B: ubicar la zona de la caja por sus íconos (micrófono, foto, sticker)
+  function composeAreaByIcons() {
+    const icon = [...document.querySelectorAll('svg[aria-label],[role="button"][aria-label]')].find((el) => {
+      if (ours(el) || !visible(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.left > window.innerWidth * 0.2 && r.top > window.innerHeight * 0.55 && /(clip de voz|voice clip|mensaje de voz|voice message|micr[oó]fono|microphone|sticker|emoji)/i.test(el.getAttribute('aria-label') || '');
+    });
+    if (!icon) return null;
+    let el = icon;
+    while (el.parentElement && el.parentElement !== document.body) {
+      const r = el.parentElement.getBoundingClientRect();
+      if (r.height > 160 || r.width > window.innerWidth * 0.9) break;
+      el = el.parentElement;
+    }
+    return el;
   }
   // Zona de la caja (con micrófono, foto, sticker): subimos mientras siga siendo "chica"
   function composeArea(box = composeBox()) {
@@ -338,7 +364,7 @@
 
   IZ.ig = {
     sleep, waitFor, visible, norm, isThread, threadId,
-    composeBox, composeArea, conversationColumn, inboxColumn, findButton, realClick,
+    composeBox, composeArea, composeAreaByIcons, conversationColumn, inboxColumn, findButton, realClick,
     chatInfo, listRows, parseAgo, sendText, sendImage, sendVoice, LABEL
   };
 })();
