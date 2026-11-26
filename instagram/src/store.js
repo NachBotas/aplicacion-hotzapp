@@ -30,7 +30,8 @@
       showLabels: true, // etiquetas al lado del nombre
       followMinutes: 60,
       directSend: true,
-      tutorialSeen: false
+      tutorialSeen: false,
+      lastBackup: 0 // fecha del último backup en carpeta
     }
   };
   const KEYS = Object.keys(IZ.DEFAULTS);

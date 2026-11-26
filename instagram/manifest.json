@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Instazaa – Respuestas rápidas y seguimiento para Instagram DM",
   "short_name": "Instazaa",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Respuestas rápidas, mensajes de voz, etiquetas, seguimiento y estadísticas para los DMs de Instagram en la compu.",
   "icons": {
     "16": "icons/icon16.png",
@@ -43,6 +43,7 @@
       ],
       "js": [
         "src/store.js",
+        "src/backup.js",
         "src/icons.js",
         "src/ig.js",
         "src/style.js",

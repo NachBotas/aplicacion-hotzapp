@@ -513,8 +513,10 @@
       ${S().labels.map((l) => `<div class="row" style="margin-bottom:6px"><input type="color" value="${esc(l.color)}" data-lc="${l.id}" style="width:40px;padding:0;height:34px;background:none"><input value="${esc(l.name)}" data-ln="${l.id}"><button class="ib" data-ld="${l.id}">${I('trash', 16)}</button></div>`).join('')}
       <button class="btn gray sm" data-x="addlabel">+ Nueva etiqueta</button>
       <div class="sec">Copia de seguridad</div>
-      <div class="row"><button class="btn gray grow" data-x="export">${I('download', 15)} Exportar</button><button class="btn gray grow" data-x="import">${I('upload', 15)} Importar</button><input type="file" accept=".json" hidden data-imp></div>
-      <p class="hint">Incluye respuestas, audios, imágenes, etiquetas y seguimiento. Todo se guarda sólo en esta compu.</p>
+      ${IZ.backup.canFolder() ? `<div class="row"><button class="btn grad grow" data-x="bksave">${I('download', 15)} Guardar backup</button><button class="btn gray grow" data-x="bkload">${I('upload', 15)} Cargar backup</button></div>
+      <p class="hint">Elegí la <b>carpeta de Instazaa</b> (la que descomprimiste). Adentro se crea <b>${IZ.backup.FOLDER}</b> con tus mensajes, los <b>audios</b> y las <b>imágenes</b> como archivos normales. Para recuperar todo, tocá <b>Cargar backup</b> y elegí esa misma carpeta. Si actualizás Instazaa, no borres esa carpeta.</p>
+      <p class="hint" style="margin-top:-6px">Último backup: <b>${s.lastBackup ? new Date(s.lastBackup).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca'}</b></p>` : ''}
+      <p class="hint" style="font-size:12px">${IZ.backup.canFolder() ? 'O en un solo archivo: ' : ''}<a href="#" data-x="export" style="color:var(--blue)">descargar .json</a> · <a href="#" data-x="import" style="color:var(--blue)">cargar .json</a><input type="file" accept=".json" hidden data-imp></p>
       <div class="sec">Diagnóstico</div>
       <p class="hint">Si algo no funciona, tocá este botón y mandame lo que se copia (no incluye mensajes, sólo cómo ve Instazaa la página).</p>
       <button class="btn gray" data-x="diag">Copiar diagnóstico</button>
@@ -564,8 +566,10 @@
       case 'close': return app.close();
       case 'new': return pickType();
       case 'addlabel': return app.save({ labels: [...S().labels, { id: IZ.uid(), name: 'Nueva etiqueta', color: '#c13584' }] });
-      case 'export': return exportBackup();
-      case 'import': return body.querySelector('[data-imp]').click();
+      case 'bksave': return folderBackup();
+      case 'bkload': return folderRestore();
+      case 'export': e.preventDefault(); return exportBackup();
+      case 'import': e.preventDefault(); return body.querySelector('[data-imp]').click();
       case 'diag': return copyDiag();
     }
   });
@@ -712,15 +716,36 @@
     app.status('✅ Copia de seguridad descargada', 'ok');
   }
   async function importBackup(f) {
+    try { await restore(await IZ.backup.readJsonFile(f)); } catch (err) { app.status('⚠️ ' + err.message, 'err'); }
+    body.querySelector('[data-imp]') && (body.querySelector('[data-imp]').value = '');
+  }
+  const pickCancelled = (err) => err && (err.name === 'AbortError' || /aborted|cancel/i.test(err.message || ''));
+  const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  async function folderBackup() {
+    // El selector de carpeta tiene que abrirse directo desde el clic.
+    const p = IZ.backup.pickAndSave();
     try {
-      const j = JSON.parse(await f.text());
-      if (j.app !== 'instazaa' || !j.data) throw new Error('No es un backup de Instazaa');
-      if (!confirm('Esto reemplaza todo lo que tenés ahora. ¿Continuar?')) return;
-      await chrome.storage.local.clear();
-      await chrome.storage.local.set(j.data);
-      await IZ.track.load();
-      app.status('✅ Backup cargado', 'ok');
-    } catch (err) { app.status('⚠️ ' + err.message, 'err'); }
+      const r = await p;
+      await app.saveSettings({ lastBackup: Date.now() });
+      app.status(`✅ Backup guardado en “${r.folder}”: ${pl(r.replies, 'respuesta', 'respuestas')}, ${pl(r.audios, 'audio', 'audios')} y ${pl(r.imagenes, 'imagen', 'imágenes')}`, 'ok');
+    } catch (err) {
+      if (pickCancelled(err)) return;
+      app.status('⚠️ No se pudo guardar: ' + (err.name === 'NotAllowedError' ? 'no diste permiso para escribir en esa carpeta' : err.message), 'err');
+    }
+  }
+  async function folderRestore() {
+    const p = IZ.backup.pickAndRead();
+    try { await restore(await p); } catch (err) { if (!pickCancelled(err)) app.status('⚠️ ' + err.message, 'err'); }
+  }
+  async function restore({ data, missing, createdAt }) {
+    const n = (data.replies || []).length;
+    const when = createdAt ? ` del ${new Date(createdAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}` : '';
+    if (!confirm(`Backup${when} con ${n} respuestas.\n\nEsto reemplaza todo lo que tenés ahora en Instazaa. ¿Continuar?`)) return;
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set(data);
+    await IZ.track.load();
+    if (missing.length) app.status(`⚠️ Backup cargado, pero faltan ${missing.length} archivos: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`, 'err');
+    else app.status(`✅ Backup cargado: ${n} respuestas`, 'ok');
   }
   async function copyDiag() {
     const box = ig.composeBox();

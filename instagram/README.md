@@ -12,7 +12,8 @@ Extensión de Chrome para los mensajes directos de Instagram en la compu (instag
 - **Carteles en la lista de chats**: ⏳ amarillo para los que te escribieron y no respondiste, ↩ para los que no te contestan (seguimiento) y las etiquetas. Se pueden prender o apagar.
 - **Pestaña Chats**: nuevas de hoy, esperando y seguimiento, con ✓ *conversación terminada* (vuelve si te escribe) y 🚫 *no es cliente* (no cuenta en nada).
 - **Estadísticas**: nuevas, ya existían, totales, respondidas, tiempo de respuesta (hoy, 7 y 30 días).
-- **Copia de seguridad** y **Diagnóstico** (en Ajustes).
+- **Copia de seguridad en una carpeta** (Ajustes → Guardar backup): elegí la carpeta de Instazaa y adentro se crea `Instazaa-backup` con tus mensajes (`instazaa-datos.json`), los audios (`audios/`) y las imágenes (`imagenes/`) como archivos normales. Para recuperar todo: **Cargar backup** y elegís esa carpeta. Al actualizar Instazaa, no borres `Instazaa-backup`.
+- **Diagnóstico** (en Ajustes).
 
 ## Instalación
 
