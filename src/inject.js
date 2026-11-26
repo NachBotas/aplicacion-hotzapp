@@ -26,6 +26,19 @@
   const post = (d) => window.postMessage({ __hz: 'page', ...d }, '*');
   const isPending = () => pending && pending.expires > Date.now();
 
+  // Leer el audio sin fetch(): las reglas de seguridad (CSP) de Instagram/WhatsApp
+  // bloquean fetch("data:…") dentro de la página. Lo decodificamos a mano.
+  function dataUrlToBuffer(u) {
+    const i = u.indexOf(',');
+    const meta = u.slice(5, i);
+    const body = u.slice(i + 1);
+    if (!/;base64/i.test(meta)) return new TextEncoder().encode(decodeURIComponent(body)).buffer;
+    const bin = atob(body);
+    const out = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) out[k] = bin.charCodeAt(k);
+    return out.buffer;
+  }
+
   window.addEventListener('message', async (e) => {
     if (e.source !== window || !e.data || e.data.__hz !== 'cs') return;
     const m = e.data;
@@ -33,7 +46,7 @@
       try {
         const c = getCtx();
         if (c.state !== 'running') await c.resume().catch(() => {});
-        const buf = await (await fetch(m.dataUrl)).arrayBuffer();
+        const buf = dataUrlToBuffer(m.dataUrl);
         const audio = await c.decodeAudioData(buf);
         pending = { id: m.id, audio, expires: Date.now() + 20000 };
         post({ type: 'ready', id: m.id, duration: audio.duration, ctxState: c.state });

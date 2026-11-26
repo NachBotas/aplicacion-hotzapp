@@ -58,7 +58,24 @@
   };
   IZ.deleteMedia = (id) => chrome.storage.local.remove('media:' + id);
   IZ.fileToDataUrl = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-  IZ.dataUrlToFile = async (u, name, mime) => { const b = await (await fetch(u)).blob(); return new File([b], name || 'archivo', { type: (mime || b.type || '').split(';')[0] }); };
+  // Sin fetch(): Instagram bloquea leer "data:" en algunos casos (reglas de seguridad).
+  IZ.dataUrlToBytes = (u) => {
+    const i = u.indexOf(',');
+    const bin = atob(u.slice(i + 1));
+    const out = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) out[k] = bin.charCodeAt(k);
+    return out;
+  };
+  const mimeOf = (u) => (u.slice(5, u.indexOf(',')).split(';')[0] || 'application/octet-stream');
+  IZ.dataUrlToFile = async (u, name, mime) => new File([IZ.dataUrlToBytes(u)], name || 'archivo', { type: (mime || mimeOf(u)).split(';')[0] });
+  // Para escuchar / ver en el editor (Instagram no deja reproducir "data:")
+  const blobCache = new Map();
+  IZ.blobUrl = (u) => {
+    if (!u) return '';
+    const k = u.length + ':' + u.slice(-40);
+    if (!blobCache.has(k)) blobCache.set(k, URL.createObjectURL(new Blob([IZ.dataUrlToBytes(u)], { type: mimeOf(u) })));
+    return blobCache.get(k);
+  };
 
   // Variables: {primer_nombre} {nombre_completo} {saludo} {mi_nombre} {usuario} {fecha} {hora}
   IZ.VARS = [

@@ -121,6 +121,33 @@
     return null;
   }
 
+  // Micrófono de la caja: por su etiqueta, o el primer ícono a la derecha del texto
+  // que no sea foto / sticker / emoji / gif / me gusta / enviar.
+  const MIC_ANY = /(clip de voz|voice clip|mensaje de voz|voice message|grabar|record|micr[oó]fono|microphone|audio)/i;
+  const NOT_MIC = /(emoji|foto|photo|imagen|image|v[ií]deo|video|sticker|gif|me gusta|like|enviar|send|adjuntar|attach|llamada|call)/i;
+  function findMic(area) {
+    if (!area) return null;
+    const byLabel = findButton(area, MIC_ANY);
+    if (byLabel && !NOT_MIC.test(byLabel.getAttribute('aria-label') || '')) return byLabel;
+    const box = composeBox();
+    const minX = box ? box.getBoundingClientRect().right - 4 : 0;
+    const seen = new Set();
+    const els = [...area.querySelectorAll('[role="button"],button,svg')]
+      .filter((el) => visible(el) && !ours(el))
+      .map((el) => el.closest('[role="button"],button') || el)
+      .filter((el) => { if (seen.has(el)) return false; seen.add(el); return true; })
+      .filter((el) => el.getBoundingClientRect().left >= minX)
+      .filter((el) => { const lab = (el.getAttribute('aria-label') || '') + ' ' + ((el.querySelector && el.querySelector('svg[aria-label]')) || { getAttribute: () => '' }).getAttribute('aria-label'); return !NOT_MIC.test(lab) && !/^(enviar|send)$/i.test((el.textContent || '').trim()); })
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    return els[0] || null;
+  }
+  function press(el, down) {
+    const r = el.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: down ? 1 : 0 };
+    el.dispatchEvent(new PointerEvent(down ? 'pointerdown' : 'pointerup', { ...o, pointerId: 1, isPrimary: true }));
+    el.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', o));
+  }
+
   function realClick(el) {
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -327,17 +354,27 @@
     window.postMessage({ __hz: 'cs', type: 'prepare', id, dataUrl }, '*');
     const info = await ready;
     // sólo en la zona de la caja: así nunca tocamos "Llamada de audio" de la cabecera
-    const area = composeArea();
-    const mic = area && (await waitFor(() => findButton(area, LABEL.mic), 3000));
+    const area = composeArea() || composeAreaByIcons();
+    const mic = area && (await waitFor(() => findMic(area), 3000));
     if (!mic) {
       window.postMessage({ __hz: 'cs', type: 'cancel', id }, '*');
-      throw new Error('No encontré el micrófono de Instagram en este chat.');
+      IZ.lastVoiceError = 'sin micrófono';
+      throw new Error('No encontré el micrófono de Instagram en este chat. Mandame el diagnóstico (Ajustes).');
     }
-    const started = waitPage('started', id, 6000);
-    realClick(mic);
-    try { await started; } catch (_) {
+    // 1) un clic; 2) si no arranca, mantenerlo apretado (como en el celular)
+    let held = false;
+    let ok = await (async () => { const st = waitPage('started', id, 3000); realClick(mic); try { await st; return true; } catch (_) { return false; } })();
+    if (!ok) {
+      const st = waitPage('started', id, 4000);
+      press(mic, true);
+      held = true;
+      try { await st; ok = true; } catch (_) {}
+    }
+    if (!ok) {
+      if (held) press(mic, false);
       window.postMessage({ __hz: 'cs', type: 'cancel', id }, '*');
-      throw new Error('Instagram no empezó a grabar. Hacé un clic en la página y probá de nuevo.');
+      IZ.lastVoiceError = 'no arrancó la grabación';
+      throw new Error('Instagram no empezó a grabar. Revisá que Instagram tenga permiso de micrófono (candado 🔒 junto a la dirección) y probá de nuevo.');
     }
     const dur = info.duration;
     const t0 = Date.now();
@@ -356,15 +393,22 @@
     }
     clearInterval(tick);
     await sleep(400);
+    if (held) {
+      // al soltar, Instagram puede mandarlo solo
+      press(mic.isConnected ? mic : document.body, false);
+      await sleep(900);
+      if (!findBottom(col0, LABEL.send, true) && !(composeArea() && findButton(composeArea(), LABEL.send, true))) { IZ.lastVoiceError = ''; return; }
+    }
     const send = await waitFor(() => { const a = composeArea(); return (a && findButton(a, LABEL.send, true)) || findBottom(col0, LABEL.send, true); }, 4000);
-    if (!send) throw new Error('No encontré el botón para enviar el mensaje de voz.');
+    if (!send) { IZ.lastVoiceError = 'sin botón enviar'; throw new Error('No encontré el botón para enviar el mensaje de voz. Mandame el diagnóstico (Ajustes).'); }
+    IZ.lastVoiceError = '';
     realClick(send);
     await sleep(900);
   }
 
   IZ.ig = {
     sleep, waitFor, visible, norm, isThread, threadId,
-    composeBox, composeArea, composeAreaByIcons, conversationColumn, inboxColumn, findButton, realClick,
+    composeBox, composeArea, composeAreaByIcons, findMic, conversationColumn, inboxColumn, findButton, realClick,
     chatInfo, listRows, parseAgo, sendText, sendImage, sendVoice, LABEL
   };
 })();

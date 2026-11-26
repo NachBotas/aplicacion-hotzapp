@@ -596,7 +596,7 @@
       } else if (d.type === 'audio' || d.type === 'image') {
         const mm = d._media;
         content = `<div class="field"><label>${d.type === 'audio' ? 'Audio' : 'Imagen'}</label>${mm
-          ? `<div class="preview">${d.type === 'audio' ? `<audio controls src="${mm.dataUrl}"></audio>` : `<img src="${mm.dataUrl}">`}<button class="btn sm gray" data-clear>Cambiar</button></div>`
+          ? `<div class="preview">${d.type === 'audio' ? `<audio controls src="${IZ.blobUrl(mm.dataUrl)}"></audio>` : `<img src="${IZ.blobUrl(mm.dataUrl)}">`}<button class="btn sm gray" data-clear>Cambiar</button></div>`
           : d.type === 'audio'
             ? `<div class="two"><button class="big ${rec ? 'rec' : ''}" data-rec>${I(rec ? 'stop' : 'mic', 22)}${rec ? 'Detener' : 'Grabar ahora'}${rec ? '<small>● grabando…</small>' : ''}</button><button class="big" data-file>${I('upload', 22)}Elegir archivo<small>mp3, wav, m4a, ogg…</small></button></div>`
             : `<button class="big" data-file style="width:100%">${I('image', 22)}Elegir imagen<small>jpg, png, webp</small></button>`}
@@ -651,7 +651,11 @@
       if (t.matches('[data-rec]')) {
         if (rec) return rec.mr.stop();
         let stream;
-        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (err) { return toast('No se pudo usar el micrófono: ' + err.message); }
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (err) {
+          return toast(/denied|NotAllowed|permission/i.test(err.name + err.message)
+            ? 'Chrome bloqueó el micrófono en Instagram: tocá el candado 🔒 a la izquierda de la dirección → Micrófono → Permitir, y recargá. O usá “Elegir archivo”.'
+            : 'No se pudo usar el micrófono: ' + err.message, 8000);
+        }
         const mr = new MediaRecorder(stream);
         const chunks = [];
         mr.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
@@ -716,7 +720,8 @@
     const d = {
       url: location.pathname.replace(/\/t\/[^/]+/, '/t/…'), ua: navigator.userAgent.slice(0, 80), version: chrome.runtime.getManifest().version,
       caja: !!box, cajaTipo: box ? box.tagName + ' ' + (box.getAttribute('aria-label') || '') : null,
-      microfono: !!(area && ig.findButton(area, ig.LABEL.mic)), fotoInput: !!(ig.conversationColumn() && ig.conversationColumn().querySelector('input[type=file]')),
+      microfono: !!(area && ig.findMic(area)), microfonoEtiqueta: area && ig.findMic(area) ? (ig.findMic(area).getAttribute('aria-label') || (ig.findMic(area).querySelector('svg[aria-label]') || { getAttribute: () => '' }).getAttribute('aria-label') || '(sin etiqueta)') : null,
+      ultimoErrorAudio: IZ.lastVoiceError || null, permisoMic: await navigator.permissions.query({ name: 'microphone' }).then((p) => p.state).catch(() => '?'), fotoInput: !!(ig.conversationColumn() && ig.conversationColumn().querySelector('input[type=file]')),
       botones: area ? [...area.querySelectorAll('[aria-label],svg[aria-label]')].map((e) => e.getAttribute('aria-label')).filter(Boolean).slice(0, 15) : [],
       chat: ig.chatInfo() ? { nombre: !!ig.chatInfo().name, usuario: !!ig.chatInfo().username } : null,
       bandeja: !!ig.inboxColumn(), filas: rows.length,
