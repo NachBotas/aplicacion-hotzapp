@@ -199,7 +199,7 @@
   ['keydown', 'keyup', 'keypress', 'paste', 'input'].forEach((ev) => host.addEventListener(ev, (e) => e.stopPropagation()));
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS()}</style>
-    <button class="launch" title="Whazaa Webinars" data-a="toggle">${ICON}<span class="badge" hidden></span></button>
+    <button class="launch" title="Whazaa Webinars: programar mensajes" data-a="toggle">${ICON}<span>Webinars</span><span class="badge" hidden></span></button>
     <div class="job" hidden></div>
     <div class="toast" hidden></div>
     <div class="banner" hidden></div>
@@ -210,6 +210,21 @@
   let view = 'home';
   let openId = null;
   let showPast = false;
+  // Asistente: planilla abierta en Chrome + grupo abierto en WhatsApp → Programar.
+  const wiz = { sheets: null, pick: null, group: null, manual: false, sig: '' };
+  async function wizScan() {
+    if (view !== 'connect' || panel.hidden) return;
+    const [sheets, chat] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'openSheets' }).catch(() => []),
+      ready ? call('activeChat').catch(() => null) : null
+    ]);
+    wiz.sheets = sheets || [];
+    if (!wiz.sheets.some((x) => x.sheetId === wiz.pick)) wiz.pick = wiz.sheets[0] ? wiz.sheets[0].sheetId : null;
+    if (!wiz.manual) wiz.group = chat && chat.group ? { id: chat.id, name: chat.name } : null;
+    const sig = JSON.stringify([wiz.sheets, wiz.pick, wiz.group, ready]);
+    if (sig !== wiz.sig) { wiz.sig = sig; render(); }
+  }
+  setInterval(wizScan, 2000);
 
   function toast(t) {
     const el = $('.toast');
@@ -281,18 +296,33 @@
       </div>`;
     }).join('');
     return `<div class="top">${st}</div>
-      ${cards || '<div class="empty">Conectá la planilla de tu webinar y elegí a qué grupos va. Whazaa Webinars manda cada mensaje en el día y la hora de la planilla.</div>'}
-      <button class="btn go wide" data-a="connect">+ Conectar planilla</button>
-      <button class="btn wide" data-a="settings" style="margin-top:8px">Ajustes</button>
+      ${cards}
+      <button class="btn go wide" data-a="connect">+ Programar otra planilla</button>
+      <a class="btn wide" href="${HZ.TEMPLATE_COPY}" target="_blank" rel="noopener" style="margin-top:8px">📋 Crear planilla desde la plantilla</a>
+      <button class="lnk" data-a="settings" style="margin-top:14px">Ajustes</button>
       <p class="hint">Para que salgan, esta compu tiene que estar prendida con Chrome abierto. Si WhatsApp Web está cerrado, se abre solo unos minutos antes.</p>`;
   }
 
   function vConnect() {
-    return `<p>Pegá el link de la planilla de Google (la que tiene Fecha, Hora, Tipo de envío, Contenido y Link de Drive).</p>
-      <div class="field"><label>Link de la planilla</label><input data-f="url" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
-      <div class="field"><label>Nombre (opcional)</label><input data-f="name" placeholder="Ej.: Webinar Mercado Libre 16/12"></div>
-      <button class="btn go wide" data-a="doconnect">Conectar</button>
-      <p class="hint">Se lee con tu cuenta de Google de este Chrome. Los mensajes con fecha y hora anteriores a este momento no se mandan.</p>`;
+    const sh = wiz.sheets;
+    const sheetBox = sh == null ? '<p class="m">Buscando…</p>'
+      : sh.length ? sh.map((x) => `<button class="opt ${x.sheetId === wiz.pick ? 'on' : ''}" data-ws="${esc(x.sheetId)}">📄 <span class="grow">${esc(x.title)}</span>${x.sheetId === wiz.pick ? '<b class="ck">✓</b>' : ''}</button>`).join('')
+        + (sh.length > 1 ? '<p class="hint">Tenés varias abiertas: tocá la que querés.</p>' : '')
+      : `<div class="todo">Abrí tu planilla de Google en <b>otra pestaña</b> de Chrome. Aparece acá sola.</div>
+         <a class="btn wide" href="${HZ.TEMPLATE_COPY}" target="_blank" rel="noopener">📋 ¿No tenés planilla? Crear una desde la plantilla</a>`;
+    const g = wiz.group;
+    const groupBox = g
+      ? `<div class="opt on">👥 <span class="grow">${esc(g.name)}</span><b class="ck">✓</b></div>
+         <button class="lnk" data-a="pickgroup">Elegir otro grupo</button>`
+      : `<div class="todo">${ready ? 'Tocá el grupo en tu lista de chats de WhatsApp (a la izquierda). Aparece acá solo.' : 'Esperando que cargue WhatsApp Web…'}</div>
+         ${ready ? '<button class="lnk" data-a="pickgroup">o buscalo acá</button>' : ''}`;
+    const ok = (wiz.pick || (root.querySelector('[data-f="url"]') || {}).value) && g;
+    return `<div class="step"><div class="sn ${wiz.pick ? 'done' : ''}">1</div><div class="grow"><div class="st">La planilla</div>${sheetBox}
+        ${sh && sh.length ? `<a class="lnk" href="${HZ.TEMPLATE_COPY}" target="_blank" rel="noopener">📋 Crear una planilla nueva desde la plantilla</a>` : ''}
+        <details class="paste"><summary>o pegá el link</summary><input data-f="url" placeholder="https://docs.google.com/spreadsheets/d/…"></details></div></div>
+      <div class="step"><div class="sn ${g ? 'done' : ''}">2</div><div class="grow"><div class="st">El grupo</div>${groupBox}</div></div>
+      <button class="btn go wide big" data-a="doconnect" ${ok ? '' : 'disabled'}>Programar mensajes</button>
+      <p class="hint">Cada mensaje sale solo en el día y la hora de la planilla. La compu tiene que estar prendida con Chrome abierto.</p>`;
   }
 
   function rowHtml(c, r) {
@@ -335,11 +365,22 @@
       if (!last || last.k !== k) days.push({ k, rows: [r] }); else last.rows.push(r);
     }
     const unknownTo = [...new Set(rows.flatMap((r) => r.to))].filter((t) => !(c.groups || []).some((g) => HZ.norm(g.name) === HZ.norm(t)));
-    return `<div class="sec">Se manda a</div>
+    const due = rows.filter((r) => r.at > Date.now() && (c.groups || []).some((g) => HZ.dueFor(c, r, g)));
+    const errs = rows.filter((r) => r.problems.length).length;
+    const summary = d.error ? `<div class="sum bad">⚠️ ${esc(d.error)}</div>`
+      : !d.lastSync ? '<div class="sum">⏳ Leyendo la planilla…</div>'
+      : !(c.groups || []).length ? '<div class="sum warn">Falta elegir el grupo.</div>'
+      : `<div class="sum ${errs ? 'warn' : 'ok'}"><b>${due.length ? `✅ ${due.length} ${due.length === 1 ? 'mensaje programado' : 'mensajes programados'}` : 'No quedan mensajes por mandar'}</b>
+          ${due.length ? `<div>Próximo: ${esc(due.sort((a, b) => a.at - b.at)[0].label)} · ${esc(HZ.fmtWhen(due[0].at))}</div>` : ''}
+          ${errs ? `<div class="badt">⚠️ ${errs} ${errs === 1 ? 'fila tiene' : 'filas tienen'} un problema: mirá abajo.</div>` : ''}</div>`;
+    return `${summary}<div class="sec">Se manda a</div>
       <div class="chips">${(c.groups || []).map((g) => `<span class="chip">👥 ${esc(g.name)}<button data-rmg="${esc(g.id)}" title="Quitar">✕</button></span>`).join('')}
         <button class="chip add" data-a="addgroup">+ Agregar grupo</button></div>
       ${(c.groups || []).length ? '<p class="hint">Si sumás un grupo ahora, le llegan los mensajes de acá en adelante.</p>' : '<p class="warnt">Elegí al menos un grupo para que se empiece a mandar.</p>'}
       ${unknownTo.length ? `<p class="warnt">La columna “Para” nombra ${unknownTo.map((t) => '“' + esc(t) + '”').join(', ')}, que no está entre los grupos elegidos: esas filas no salen hasta que lo agregues.</p>` : ''}
+      <div class="sec">Mensajes (${rows.length})</div>
+      ${past.length ? `<button class="lnk" data-a="togglepast">${showPast ? 'Ocultar' : 'Ver'} días anteriores (${past.length})</button>` : ''}
+      ${days.map((dd) => `<div class="day">${esc(dd.k)}</div>${dd.rows.map((r) => rowHtml(c, r)).join('')}`).join('') || '<div class="empty">No hay mensajes desde hoy.</div>'}
       <div class="sec">Planilla</div>
       <div class="m">${esc(d.title || c.name || '')}${d.sheetName ? ' · hoja “' + esc(d.sheetName) + '”' : ''} · ${d.lastSync ? 'leída ' + HZ.fmtAgo(d.lastSync) : 'leyendo…'}</div>
       ${d.error ? `<p class="badt">⚠️ ${esc(d.error)}</p>` : ''}
@@ -349,9 +390,6 @@
         ${(d.sheets || []).length > 1 ? `<select data-sheet="${c.id}">${d.sheets.map((n) => `<option ${n === d.sheetName ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
       </div>
       ${d.hasChecked ? `<label class="chk"><input type="checkbox" data-onlychecked="${c.id}" ${c.onlyChecked ? 'checked' : ''}> Mandar solo las filas marcadas en “¿Subido?”</label>` : ''}
-      <div class="sec">Mensajes (${rows.length})</div>
-      ${past.length ? `<button class="lnk" data-a="togglepast">${showPast ? 'Ocultar' : 'Ver'} días anteriores (${past.length})</button>` : ''}
-      ${days.map((dd) => `<div class="day">${esc(dd.k)}</div>${dd.rows.map((r) => rowHtml(c, r)).join('')}`).join('') || '<div class="empty">No hay mensajes desde hoy.</div>'}
       <button class="btn danger wide" data-a="disconnect" style="margin-top:16px">Desconectar esta planilla</button>`;
   }
 
@@ -369,9 +407,9 @@
     if (panel.hidden) return;
     const a = root.activeElement;
     if (a && a.matches && a.matches('input:not([type=checkbox]),select,textarea')) return; // no interrumpir mientras escribís
-    const titles = { home: 'Whazaa Webinars', connect: 'Conectar planilla', settings: 'Ajustes' };
+    const titles = { home: 'Whazaa Webinars', connect: 'Programar mensajes', settings: 'Ajustes' };
     const c = D.campaigns.find((x) => x.id === openId);
-    $('.panel header').innerHTML = head(view === 'campaign' ? (c && (c.name || (D.wdata[c.id] || {}).title)) || 'Planilla' : titles[view], view !== 'home');
+    $('.panel header').innerHTML = head(view === 'campaign' ? (c && (c.name || (D.wdata[c.id] || {}).title)) || 'Planilla' : titles[view], view !== 'home' && !(view === 'connect' && !D.campaigns.length));
     const main = $('.panel main');
     const y = main.scrollTop;
     main.innerHTML = view === 'connect' ? vConnect() : view === 'settings' ? vSettings() : view === 'campaign' ? vCampaign() : vHome();
@@ -383,16 +421,25 @@
     host.classList.toggle('dark', dark());
     root.host.dataset.dark = dark() ? 1 : '';
     if (v) view = v;
+    else if (!D.campaigns.length) view = 'connect';
     render();
+    if (view === 'connect') wizScan();
+  }
+  function startWizard() {
+    view = 'connect';
+    wiz.manual = false;
+    wiz.sig = '';
+    render();
+    wizScan();
   }
 
-  async function groupPicker(c) {
+  async function groupPicker(c, onPick) {
     const m = $('.modal');
     m.hidden = false;
     m.innerHTML = '<div class="box"><h3>Agregar grupo</h3><p class="m">Buscando tus grupos…</p></div>';
     let groups = [];
     try { groups = await call('groups'); } catch (e) { m.innerHTML = `<div class="box"><h3>Agregar grupo</h3><p class="badt">${esc(e.message)}</p><button class="btn" data-a="closemodal">Cerrar</button></div>`; return; }
-    const have = new Set((c.groups || []).map((g) => g.id));
+    const have = new Set(((c && c.groups) || []).map((g) => g.id));
     let q = '';
     const draw = () => {
       const list = groups.filter((g) => !have.has(g.id) && (!q || HZ.norm(g.name).includes(HZ.norm(q)))).slice(0, 60);
@@ -407,6 +454,7 @@
       if (!b) return;
       const g = groups.find((x) => x.id === b.dataset.pick);
       m.hidden = true;
+      if (onPick) return onPick(g);
       await saveCampaigns((list) => list.map((x) => (x.id === c.id ? { ...x, groups: [...(x.groups || []), { id: g.id, name: g.name, addedAt: Date.now() }] } : x)));
       toast(`👥 ${g.name} agregado: le llegan los mensajes de acá en adelante`);
     };
@@ -414,11 +462,12 @@
 
   root.addEventListener('click', async (e) => {
     if (e.target.closest('[data-stop]')) return;
-    const t = e.target.closest('[data-a],[data-open],[data-now],[data-skip],[data-rmg]');
+    const t = e.target.closest('[data-a],[data-open],[data-now],[data-skip],[data-rmg],[data-ws]');
     if (!t) return;
     const a = t.dataset.a;
     if (t.dataset.now) { await setState(t.dataset.now, { s: 'now' }); toast('📤 Enviando…'); return loop(); }
     if (t.dataset.skip) return setState(t.dataset.skip, { s: 'skipped' });
+    if (t.dataset.ws) { wiz.pick = t.dataset.ws; return render(); }
     if (t.dataset.open) { openId = t.dataset.open; showPast = false; view = 'campaign'; return render(); }
     if (t.dataset.rmg) {
       const c = D.campaigns.find((x) => x.id === openId);
@@ -431,7 +480,8 @@
       case 'toggle': return panel.hidden ? openPanel() : (panel.hidden = true);
       case 'close': panel.hidden = true; return;
       case 'back': view = 'home'; return render();
-      case 'connect': view = 'connect'; return render();
+      case 'connect': return startWizard();
+      case 'pickgroup': return groupPicker(null, (g) => { wiz.group = { id: g.id, name: g.name }; wiz.manual = true; render(); });
       case 'settings': view = 'settings'; return render();
       case 'closemodal': $('.modal').hidden = true; return;
       case 'togglepast': showPast = !showPast; return render();
@@ -440,18 +490,30 @@
       case 'skipall': for (const x of missed) await setState(x.k, { s: 'skipped' }); return;
       case 'syncnow': { toast('↻ Leyendo la planilla…'); const r = await sync(openId); return toast(r && r.ok ? '✅ Planilla actualizada' : '⚠️ No se pudo leer'); }
       case 'doconnect': {
-        const url = root.querySelector('[data-f="url"]').value.trim();
-        const name = root.querySelector('[data-f="name"]').value.trim();
+        const typed = ((root.querySelector('[data-f="url"]') || {}).value || '').trim();
+        const picked = (wiz.sheets || []).find((x) => x.sheetId === wiz.pick);
+        const url = typed || (picked && picked.url) || '';
         const sheetId = HZ.sheetIdOf(url);
         if (!sheetId) return toast('⚠️ Ese link no es de una planilla de Google');
-        const c = { id: HZ.uid(), name, url, sheetId, groups: [], active: true, onlyChecked: false, connectedAt: Date.now(), createdAt: Date.now() };
-        await saveCampaigns((list) => [...list, c]);
-        openId = c.id;
+        if (!wiz.group) return toast('⚠️ Elegí el grupo');
+        const dup = D.campaigns.find((x) => x.sheetId === sheetId);
+        const now = Date.now();
+        const g = { id: wiz.group.id, name: wiz.group.name, addedAt: now };
+        if (dup) {
+          // La misma planilla ya estaba: le sumo el grupo en vez de duplicarla.
+          if (!(dup.groups || []).some((x) => x.id === g.id)) await saveCampaigns((list) => list.map((x) => (x.id === dup.id ? { ...x, groups: [...(x.groups || []), g], active: true } : x)));
+          openId = dup.id;
+        } else {
+          const c = { id: HZ.uid(), name: typed ? '' : (picked ? picked.title : ''), url, sheetId, groups: [g], active: true, onlyChecked: false, connectedAt: now, createdAt: now };
+          await saveCampaigns((list) => [...list, c]);
+          openId = c.id;
+        }
+        showPast = false;
         view = 'campaign';
         render();
         toast('↻ Leyendo la planilla…');
-        await sync(c.id);
-        return groupPicker(c);
+        const r = await sync(openId);
+        return toast(r && r.ok ? `✅ Listo: se manda a ${g.name}` : '⚠️ No pude leer la planilla');
       }
       case 'disconnect': {
         if (!confirm('¿Desconectar esta planilla? No se manda nada más de ella.')) return;
@@ -460,6 +522,11 @@
         return render();
       }
     }
+  });
+  root.addEventListener('input', (e) => {
+    if (e.target.dataset.f !== 'url') return;
+    const b = root.querySelector('[data-a="doconnect"]');
+    if (b) b.disabled = !((wiz.pick || HZ.sheetIdOf(e.target.value.trim())) && wiz.group);
   });
   root.addEventListener('change', async (e) => {
     const t = e.target;
@@ -473,7 +540,14 @@
   });
   chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'toggle') panel.hidden ? openPanel() : (panel.hidden = true); });
 
-  load().then(() => { render(); loop(); sync(); });
+  load().then(() => {
+    render(); loop(); sync();
+    // Primera vez: abrir el asistente solo, así no hay que buscar nada.
+    if (!D.campaigns.length && !S().welcomed) {
+      HZ.update('wsettings', {}, (cur) => ({ ...cur, welcomed: true }));
+      const t = setInterval(() => { if (ready) { clearInterval(t); if (panel.hidden && !D.campaigns.length) openPanel(); } }, 1000);
+    }
+  });
 
   // ---------------- estilos ----------------
   function CSS() {
@@ -482,8 +556,9 @@
 :host([data-dark="1"]) { --bg:#111b21; --bg2:#202c33; --ink:#e9edef; --mute:#8696a0; --line:#2a3942; --ambl:#3a2a10; --amb:#fbbf24; }
 * { box-sizing:border-box; }
 button, input, select { font:inherit; color:inherit; }
-.launch { position:fixed; left:18px; bottom:18px; width:48px; height:48px; border-radius:50%; border:0; background:#075e54; color:#fff; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.25); display:grid; place-items:center; }
-.launch svg { width:26px; height:26px; }
+.launch { position:fixed; left:18px; bottom:18px; height:44px; padding:0 16px 0 12px; border-radius:22px; border:0; background:#075e54; color:#fff; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.25); display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; }
+.launch:hover { background:#064e46; }
+.launch svg { width:22px; height:22px; }
 .badge { position:absolute; top:-4px; right:-4px; background:var(--red); color:#fff; border-radius:10px; min-width:20px; height:20px; font-size:12px; font-weight:700; display:grid; place-items:center; padding:0 5px; }
 .panel { position:fixed; top:0; right:0; bottom:0; width:min(420px,100vw); background:var(--bg); color:var(--ink); box-shadow:-6px 0 24px rgba(0,0,0,.18); display:flex; flex-direction:column; }
 .panel header { display:flex; align-items:center; gap:10px; padding:14px 14px 12px; border-bottom:1px solid var(--line); background:var(--bg2); }
@@ -500,7 +575,7 @@ a.btn { color:var(--gd); }
 .btn.danger { color:var(--red); }
 .btn.sm { padding:4px 12px; font-size:13px; }
 .btn.wide { width:100%; }
-.lnk { border:0; background:none; color:var(--gd); cursor:pointer; padding:0; font-weight:600; font-size:13px; }
+.lnk { border:0; background:none; color:var(--gd); cursor:pointer; padding:0; font-weight:600; font-size:13px; text-decoration:none; display:inline-block; }
 .row { display:flex; gap:8px; align-items:center; }
 .grow { flex:1; min-width:0; }
 .m { color:var(--mute); font-size:13px; }
@@ -539,8 +614,21 @@ input:not([type=checkbox]), select { width:100%; border:1px solid var(--line); b
 .banner .bh { display:flex; gap:8px; align-items:center; flex-wrap:wrap; color:var(--amb); }
 .mi { display:flex; gap:8px; align-items:center; background:var(--bg); border-radius:10px; padding:8px 10px; margin-top:8px; flex-wrap:wrap; }
 .mi .t { font-weight:600; }
-.toast, .job { position:fixed; left:76px; bottom:24px; background:#111b21; color:#fff; padding:10px 14px; border-radius:10px; font-size:13.5px; box-shadow:0 4px 14px rgba(0,0,0,.25); max-width:min(480px,80vw); }
-.job { bottom:72px; background:#075e54; }
+.toast, .job { position:fixed; left:18px; bottom:74px; background:#111b21; color:#fff; padding:10px 14px; border-radius:10px; font-size:13.5px; box-shadow:0 4px 14px rgba(0,0,0,.25); max-width:min(480px,80vw); }
+.job { bottom:122px; background:#075e54; }
+.step { display:flex; gap:12px; margin-bottom:18px; }
+.sn { width:28px; height:28px; border-radius:50%; background:var(--bg2); color:var(--mute); font-weight:700; display:grid; place-items:center; flex:none; }
+.sn.done { background:var(--g); color:#fff; }
+.st { font-weight:700; font-size:15px; margin:3px 0 8px; }
+.opt { width:100%; display:flex; align-items:center; gap:8px; text-align:left; border:1px solid var(--line); background:var(--bg); border-radius:10px; padding:10px 12px; margin-bottom:6px; cursor:pointer; font-weight:600; }
+.opt.on { border:2px solid var(--g); background:rgba(0,168,132,.08); }
+.ck { color:var(--g); }
+.todo { background:var(--ambl); color:var(--ink); border-radius:10px; padding:10px 12px; font-size:13.5px; margin-bottom:6px; }
+.paste { margin-top:6px; font-size:13px; color:var(--mute); } .paste summary { cursor:pointer; } .paste input { margin-top:6px; }
+.btn.big { padding:13px 16px; font-size:16px; }
+.btn[disabled] { opacity:.45; cursor:not-allowed; }
+.sum { border-radius:12px; padding:12px 14px; background:var(--bg2); display:grid; gap:4px; font-size:14px; }
+.sum.ok { background:rgba(0,168,132,.1); } .sum.warn { background:var(--ambl); } .sum.bad { background:rgba(217,48,37,.1); }
 .modal { position:fixed; inset:0; background:rgba(0,0,0,.4); display:grid; place-items:center; }
 .modal .box { background:var(--bg); color:var(--ink); border-radius:14px; padding:16px; width:min(420px,92vw); max-height:80vh; display:flex; flex-direction:column; gap:10px; }
 .modal h3 { margin:0; }

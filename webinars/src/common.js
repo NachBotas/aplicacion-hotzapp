@@ -97,6 +97,8 @@
     return h < 24 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
   };
   HZ.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // Planilla modelo con ejemplos (texto, video, audio, foto, encuesta). /copy crea una copia en el Drive de quien la abre.
+  HZ.TEMPLATE_COPY = 'https://docs.google.com/spreadsheets/d/1OQdGu9ak-zGyAq4rABpRfpItlxEZsgcnEmhroSEdPfs/copy';
   HZ.sheetIdOf = (url) => {
     const m = /\/spreadsheets\/d\/([\w-]{20,})/.exec(url || '') || /\/d\/([\w-]{20,})/.exec(url || '') || /[?&]id=([\w-]{20,})/.exec(url || '');
     return m ? m[1] : null;

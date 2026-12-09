@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Whazaa Webinars – Mensajes programados desde Google Sheets",
   "short_name": "Whazaa Webinars",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Manda los mensajes de tu webinar a tus grupos de WhatsApp Web a la hora exacta, leyendo tu planilla de Google.",
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_title": "Whazaa Webinars", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png" } },

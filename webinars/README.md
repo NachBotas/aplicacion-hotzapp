@@ -12,13 +12,21 @@ Extensión de Chrome que manda los mensajes de tu webinar a tus **grupos de What
 
 1. Descomprimí el ZIP.
 2. `chrome://extensions` → activá **Modo de desarrollador** → **Cargar descomprimida** → elegí la carpeta (la que tiene `manifest.json`).
-3. Abrí WhatsApp Web. Abajo a la izquierda aparece el botón verde oscuro con un calendario.
+3. Abrí WhatsApp Web. Abajo a la izquierda aparece el botón **📅 Webinars**.
+
+## Uso (3 pasos)
+
+1. Abrí tu planilla de Google en una pestaña de Chrome. ¿No tenés? Botón **📋 Crear planilla desde la plantilla**: hace una copia de la [plantilla con ejemplos](https://docs.google.com/spreadsheets/d/1OQdGu9ak-zGyAq4rABpRfpItlxEZsgcnEmhroSEdPfs/edit) (texto, video, audio, foto y encuesta).
+2. En WhatsApp Web entrá al grupo.
+3. Tocá **📅 Webinars** → aparecen la planilla y el grupo ya elegidos → **Programar mensajes**.
+
+La primera vez el panel se abre solo. Para mandar la misma planilla a otro grupo, entrá a ese grupo y repetí: se suma al anterior.
 
 Puede estar instalada junto con Whazaa: no se pisan.
 
 ## La planilla
 
-Una fila = un mensaje que sale en WhatsApp. Las filas con la **misma hora salen en orden**, de arriba hacia abajo, con unos segundos entre una y otra.
+Una fila = un mensaje que sale en WhatsApp. Las filas cuya columna **Mensaje** empieza con `EJEMPLO` no se mandan nunca (son las de la plantilla). Las filas con la **misma hora salen en orden**, de arriba hacia abajo, con unos segundos entre una y otra.
 
 | Columna | Qué poner |
 |---|---|

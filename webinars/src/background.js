@@ -31,7 +31,21 @@ chrome.notifications.onClicked.addListener(() => openWhatsApp(true));
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg) return;
   if (msg.type === 'notify') notify('', msg.title || 'Whazaa Webinars', msg.message || '');
-  else if (msg.type === 'sync') {
+  else if (msg.type === 'openSheets') {
+    // Las planillas de Google que tenés abiertas en Chrome (para no tener que copiar links).
+    chrome.tabs.query({ url: 'https://docs.google.com/spreadsheets/*' }).then((tabs) => {
+      const seen = new Set();
+      const out = [];
+      for (const t of tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))) {
+        const m = /\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/.exec(t.url || '');
+        if (!m || seen.has(m[1])) continue;
+        seen.add(m[1]);
+        out.push({ url: t.url, sheetId: m[1], title: (t.title || '').replace(/\s+-\s+(Hojas de cálculo de Google|Google Sheets|Planilhas Google)\s*$/i, '').trim() || 'Planilla sin nombre' });
+      }
+      reply(out);
+    }, () => reply([]));
+    return true;
+  } else if (msg.type === 'sync') {
     syncAll(true, msg.id).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
     return true;
   }

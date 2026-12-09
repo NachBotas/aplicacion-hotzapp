@@ -224,6 +224,7 @@
       const link = (linkCell && linkCell.link) || '';
       const typeRaw = str('type');
       if (!text && !link && !typeRaw && !str('date') && !str('datetime')) continue; // fila vacía
+      if (/^\s*ejemplo/i.test(str('label'))) continue; // filas de ejemplo de la plantilla: nunca se mandan
       const problems = [];
       let when = null;
       if ('datetime' in map) when = parseDate(val('datetime'));
