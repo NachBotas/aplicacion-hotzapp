@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Whazaa – Respuestas rápidas, CRM y estadísticas para WhatsApp Web",
   "short_name": "Whazaa",
-  "version": "3.2.4",
+  "version": "3.2.5",
   "description": "Respuestas rápidas, notas de voz, secuencias, CRM, seguimiento y estadísticas para WhatsApp Web.",
   "icons": {
     "16": "icons/icon16.png",
